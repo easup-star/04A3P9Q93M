@@ -1,0 +1,39 @@
+name: Maintenance
+run-name: Maintenance ${{ inputs.id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        required: true
+        type: string
+      id:
+        required: false
+        default: "manual"
+      to:
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maintenance
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.STORAGE_REPO }}
+          token: ${{ secrets.STORAGE_READ_TOKEN }}
+          path: w
+      - env:
+          HCLOUD_TOKEN: ${{ secrets.HETZNER_RW_TOKEN }}
+          SERVER_ID: ${{ secrets.HETZNER_SERVER_ID }}
+          TYPE: ${{ inputs.kind }}
+          MOVE_TO: ${{ inputs.to }}
+        run: bash w/ci/maintenance.sh

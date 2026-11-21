@@ -1,0 +1,142 @@
+name: Run
+run-name: Run ${{ inputs.id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        required: true
+        type: string
+      parts:
+        required: true
+        default: "20"
+      scale:
+        required: true
+        default: "1"
+      id:
+        required: false
+        default: "manual"
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      a: ${{ steps.p.outputs.a }}
+      b: ${{ steps.p.outputs.b }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.STORAGE_REPO }}
+          token: ${{ secrets.STORAGE_READ_TOKEN }}
+          path: w
+      - id: p
+        working-directory: w
+        env:
+          GH_TOKEN: ${{ secrets.STORAGE_READ_TOKEN }}
+          SRC_REPO: ${{ secrets.STORAGE_REPO }}
+          TAG: ${{ inputs.tag }}
+          PARTS: ${{ inputs.parts }}
+        run: python3 ci/prepare.py > /dev/null 2>&1
+
+  work:
+    needs: prepare
+    name: work ${{ matrix.n }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.a) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.STORAGE_REPO }}
+          token: ${{ secrets.STORAGE_READ_TOKEN }}
+          path: w
+      - uses: actions/cache@v4
+        with:
+          path: w/node_modules
+          key: d-${{ hashFiles('w/package-lock.json') }}
+      - working-directory: w
+        env:
+          GH_TOKEN: ${{ secrets.STORAGE_READ_TOKEN }}
+          SRC_REPO: ${{ secrets.STORAGE_REPO }}
+          PW: ${{ secrets.RENDER_ZIP_PASSWORD }}
+          TAG: ${{ inputs.tag }}
+          SCALE: ${{ inputs.scale }}
+          ZIP: ${{ matrix.z }}
+          STEM: ${{ matrix.s }}
+          CHUNK_INDEX: ${{ matrix.i }}
+          CHUNK_COUNT: ${{ matrix.c }}
+          NUM: ${{ matrix.n }}
+        run: bash ci/chunk.sh
+      - if: failure()
+        env:
+          PW: ${{ secrets.RENDER_ZIP_PASSWORD }}
+        run: bash w/ci/lock-log.sh
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: l-${{ matrix.s }}-${{ matrix.n }}
+          path: w/out/log.7z
+          if-no-files-found: ignore
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: p-${{ matrix.s }}-${{ matrix.n }}
+          path: w/out/chunk.7z
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  finish:
+    needs: [prepare, work]
+    name: finish ${{ matrix.s }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.b) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.STORAGE_REPO }}
+          token: ${{ secrets.STORAGE_READ_TOKEN }}
+          path: w
+      - uses: actions/cache@v4
+        with:
+          path: w/node_modules
+          key: d-${{ hashFiles('w/package-lock.json') }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: p-${{ matrix.s }}-*
+          path: w/chunks
+      - working-directory: w
+        env:
+          PW: ${{ secrets.RENDER_ZIP_PASSWORD }}
+          STEM: ${{ matrix.s }}
+          EXPECTED: ${{ matrix.c }}
+          RUN_TOKEN: ${{ github.token }}
+          RUN_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          PREFIX: p-${{ matrix.s }}-
+        run: bash ci/finish.sh
+      - if: failure()
+        env:
+          PW: ${{ secrets.RENDER_ZIP_PASSWORD }}
+        run: bash w/ci/lock-log.sh
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: l-${{ matrix.s }}
+          path: w/out/log.7z
+          if-no-files-found: ignore
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: o-${{ matrix.s }}
+          path: w/out/${{ matrix.s }}.7z
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
