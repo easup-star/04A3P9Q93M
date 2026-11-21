@@ -63,18 +63,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.STORAGE_READ_TOKEN }}
           SRC_REPO: ${{ secrets.STORAGE_REPO }}
-          PW: ${{ secrets.RENDER_ZIP_PASSWORD }}
+          PW: ${{ secrets.ARCHIVE_PASSWORD }}
           TAG: ${{ inputs.tag }}
           SCALE: ${{ inputs.scale }}
-          ZIP: ${{ matrix.z }}
-          STEM: ${{ matrix.s }}
-          CHUNK_INDEX: ${{ matrix.i }}
-          CHUNK_COUNT: ${{ matrix.c }}
+          PKG: ${{ matrix.z }}
+          CODE: ${{ matrix.s }}
+          PART_INDEX: ${{ matrix.i }}
+          PART_COUNT: ${{ matrix.c }}
           NUM: ${{ matrix.n }}
-        run: bash ci/chunk.sh
+        run: bash ci/part.sh
       - if: failure()
         env:
-          PW: ${{ secrets.RENDER_ZIP_PASSWORD }}
+          PW: ${{ secrets.ARCHIVE_PASSWORD }}
         run: bash w/ci/lock-log.sh
       - if: failure()
         uses: actions/upload-artifact@v4
@@ -86,7 +86,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: p-${{ matrix.s }}-${{ matrix.n }}
-          path: w/out/chunk.7z
+          path: w/out/part.7z
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -111,11 +111,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: p-${{ matrix.s }}-*
-          path: w/chunks
+          path: w/parts
       - working-directory: w
         env:
-          PW: ${{ secrets.RENDER_ZIP_PASSWORD }}
-          STEM: ${{ matrix.s }}
+          PW: ${{ secrets.ARCHIVE_PASSWORD }}
+          CODE: ${{ matrix.s }}
           EXPECTED: ${{ matrix.c }}
           RUN_TOKEN: ${{ github.token }}
           RUN_REPO: ${{ github.repository }}
@@ -124,7 +124,7 @@ jobs:
         run: bash ci/finish.sh
       - if: failure()
         env:
-          PW: ${{ secrets.RENDER_ZIP_PASSWORD }}
+          PW: ${{ secrets.ARCHIVE_PASSWORD }}
         run: bash w/ci/lock-log.sh
       - if: failure()
         uses: actions/upload-artifact@v4

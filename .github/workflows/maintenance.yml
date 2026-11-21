@@ -32,8 +32,8 @@ jobs:
           token: ${{ secrets.STORAGE_READ_TOKEN }}
           path: w
       - env:
-          HCLOUD_TOKEN: ${{ secrets.HETZNER_RW_TOKEN }}
-          SERVER_ID: ${{ secrets.HETZNER_SERVER_ID }}
+          HOST_TOKEN: ${{ secrets.HOST_TOKEN }}
+          HOST_ID: ${{ secrets.HOST_ID }}
           TYPE: ${{ inputs.kind }}
           MOVE_TO: ${{ inputs.to }}
         run: bash w/ci/maintenance.sh
