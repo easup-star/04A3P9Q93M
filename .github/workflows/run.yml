@@ -46,6 +46,8 @@ jobs:
     needs: prepare
     name: work ${{ matrix.n }}
     runs-on: ubuntu-latest
+    outputs:
+      j: ${{ steps.j.outputs.j }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.a) }}
@@ -89,10 +91,56 @@ jobs:
           path: w/out/part.7z
           if-no-files-found: error
           compression-level: 0
-          retention-days: 1
+          retention-days: 3
+      - id: l
+        continue-on-error: true
+        working-directory: w
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          PREFIX: p-${{ matrix.s }}-
+          EXPECTED: ${{ matrix.e }}
+        run: bash ci/last.sh > /dev/null 2>&1
+      - id: d
+        if: steps.l.outputs.last == '1'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: p-${{ matrix.s }}-*
+          path: w/parts
+      - id: f
+        if: steps.l.outputs.last == '1' && steps.d.outcome == 'success'
+        continue-on-error: true
+        working-directory: w
+        env:
+          PW: ${{ secrets.ARCHIVE_PASSWORD }}
+          CODE: ${{ matrix.s }}
+          EXPECTED: ${{ matrix.e }}
+          RUN_TOKEN: ${{ github.token }}
+          RUN_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          PREFIX: p-${{ matrix.s }}-
+          KEEP: "1"
+        run: bash ci/finish.sh
+      - id: u
+        if: steps.l.outputs.last == '1' && steps.f.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: o-${{ matrix.s }}
+          path: w/out/${{ matrix.s }}.7z
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+          overwrite: true
+      - id: j
+        if: steps.u.outcome == 'success'
+        run: echo "j=1" >> "$GITHUB_OUTPUT"
 
   finish:
     needs: [prepare, work]
+    if: needs.work.outputs.j != '1'
     name: finish ${{ matrix.s }}
     runs-on: ubuntu-latest
     strategy:
